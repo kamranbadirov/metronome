@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run interval metronome</title>
+<meta name="claude:search" content="A running metronome with run and rest intervals. Set a cadence in steps per minute, how many minutes the beat stays on and how many minutes it stays off, then press Start. It clicks at the cadence during run intervals, goes quiet for rest intervals, and beeps a countdown before the next run. Also called a cadence timer or interval metronome.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one narrow column, phone first. Status panel on top, settings under it, Start pinned last. */
+:root {
+  --bg: #eef1f0;
+  --panel: #ffffff;
+  --ink: #14211f;
+  --muted: #5d6b68;
+  --line: #d3dad8;
+  --run: #e8412c;
+  --rest: #1f7a8c;
+  --on-accent: #ffffff;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #101817;
+    --panel: #19232200;
+    --panel: #1a2524;
+    --ink: #eaf0ee;
+    --muted: #93a29f;
+    --line: #2e3c3a;
+    --run: #ff6a52;
+    --rest: #4fb3c6;
+    --on-accent: #101817;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101817;
+  --panel: #1a2524;
+  --ink: #eaf0ee;
+  --muted: #93a29f;
+  --line: #2e3c3a;
+  --run: #ff6a52;
+  --rest: #4fb3c6;
+  --on-accent: #101817;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.4;
+  padding: 20px 16px 32px;
+}
+main {
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+h1 {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+
+/* Status */
+.status { --phase: var(--muted); border-top: 6px solid var(--phase); }
+.status[data-phase="on"] { --phase: var(--run); }
+.status[data-phase="off"] { --phase: var(--rest); }
+.status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.phase {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--phase);
+}
+.beat {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--phase);
+  background: transparent;
+}
+.beat.hit { background: var(--phase); }
+.clock {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 104px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0 12px;
+}
+.bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+.bar > div {
+  height: 100%;
+  width: 0;
+  background: var(--phase);
+}
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settings */
+.settings { display: flex; flex-direction: column; gap: 18px; }
+label, .label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.cadence { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; }
+input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: center;
+  padding: 6px 8px;
+  font-size: 34px;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#bpm { font-size: 56px; padding: 2px 8px; }
+.step {
+  height: 56px;
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.step:active { background: var(--line); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair .on label { color: var(--run); }
+.pair .off label { color: var(--rest); }
+input[type="range"] { width: 100%; accent-color: var(--ink); margin: 0; }
+.check { display: flex; gap: 12px; align-items: flex-start; text-transform: none; letter-spacing: 0; font-size: 16px; font-weight: 500; color: var(--ink); margin: 0; cursor: pointer; }
+.check input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--rest); }
+.check small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.go {
+  width: 100%;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-accent);
+  background: var(--run);
+  border: 0;
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+}
+.go[data-running="true"] { background: var(--ink); color: var(--bg); }
+:focus-visible { outline: 3px solid var(--rest); outline-offset: 2px; }
+.note { color: var(--muted); font-size: 14px; margin: 0; max-width: 65ch; }
+@media (max-width: 360px) { .clock { font-size: 84px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Run interval metronome</h1>
+
+  <section class="panel status" id="status" data-phase="idle" aria-live="off">
+    <div class="status-top">
+      <div class="phase" id="phase">Ready</div>
+      <div class="beat" id="beat" aria-hidden="true"></div>
+    </div>
+    <div class="clock" id="clock">1:00</div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="meta">
+      <span id="round">163 spm, 1 min on, 3 min off</span>
+      <span id="total"></span>
+    </div>
+  </section>
+
+  <button class="go" id="go" type="button">Start</button>
+
+  <section class="panel settings">
+    <div>
+      <label for="bpm">Cadence, steps per minute</label>
+      <div class="cadence">
+        <button class="step" id="down" type="button" aria-label="Lower cadence by 1">&minus;</button>
+        <input id="bpm" type="number" inputmode="numeric" min="60" max="240" step="1" value="163">
+        <button class="step" id="up" type="button" aria-label="Raise cadence by 1">+</button>
+      </div>
+    </div>
+    <div class="pair">
+      <div class="on">
+        <label for="on">Minutes on</label>
+        <input id="on" type="number" inputmode="decimal" min="0.25" max="60" step="0.25" value="1">
+      </div>
+      <div class="off">
+        <label for="off">Minutes off</label>
+        <input id="off" type="number" inputmode="decimal" min="0" max="60" step="0.25" value="3">
+      </div>
+    </div>
+    <label class="check" for="mix">
+      <input id="mix" type="checkbox">
+      <span>Play alongside my music<small>Mixes with music from other apps, but only while this page stays on screen. Turn off to keep the beat going in the background, which pauses other music.</small></span>
+    </label>
+  </section>
+
+  <p class="note">The beat plays during each on interval and stops for each off interval. Three beeps count you back in. Changing the minutes while it runs restarts the round. Set minutes off to 0 for a continuous beat. Use your phone's volume buttons, and keep it off silent mode.</p>
+</main>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const el = { status: $('status'), phase: $('phase'), beat: $('beat'), clock: $('clock'), fill: $('fill'),
+               round: $('round'), total: $('total'), go: $('go'), bpm: $('bpm'), on: $('on'), off: $('off'), mix: $('mix') };
+  const KEY = 'run-metronome-settings';
+  const S = { bpm: 163, on: 1, off: 3, mix: false };
+
+  // The whole on/off cycle is rendered into one sound file and looped by an <audio> element.
+  // Phones keep media audio playing when the app is in the background or the screen is locked;
+  // they do not keep script timers running.
+  const audio = new Audio();
+  audio.loop = true;
+  audio.preload = 'auto';
+
+  let running = false, switching = false, url = null, cycle = 0, onLen = 0, startedAt = 0;
+  let raf = 0, wake = null, rebuild = 0;
+  // Mix mode plays the same cycle through Web Audio, which phones mix with other apps' sound.
+  let ctx = null, node = null, mixStart = 0, mixing = false;
+  let mixBuf = null;
+  const position = () => mixing ? Math.max(0, ctx.currentTime - mixStart) : audio.currentTime;
+  // The clock on the wall is the source of truth, so the round keeps counting while the page is away.
+  const wall = () => cycle ? Math.max(0, (Date.now() - startedAt) / 1000) % cycle : 0;
+  function startNode(at) {
+    if (node) { try { node.stop(); } catch (e) {} node.disconnect(); }
+    node = ctx.createBufferSource();
+    node.buffer = mixBuf; node.loop = true; node.connect(ctx.destination);
+    at = Math.min(at, cycle - 0.2);
+    const t = ctx.currentTime + 0.05;
+    node.start(t, at);
+    mixStart = t - at;
+  }
+  // Bring the sound back in step with the clock after the phone paused or silenced it.
+  function ensureSound() {
+    if (!running || !cycle) return;
+    const off = a => { const d = Math.abs(a % cycle - wall()); return Math.min(d, cycle - d); };
+    if (mixing) {
+      const go = () => { if (running && mixing && off(position()) > 0.3) startNode(wall()); };
+      if (ctx.state !== 'running') ctx.resume().then(go).catch(() => {}); else go();
+    } else if (audio.paused) {
+      try { audio.currentTime = wall(); } catch (e) {}
+      audio.play().catch(() => {});
+    } else if (off(audio.currentTime) > 0.5) {
+      try { audio.currentTime = wall(); } catch (e) {}
+    }
+  }
+  // iPhone often leaves a page's sound dead after a trip to another app, and only lets a tap revive it.
+  let needTap = false;
+  function revive() {
+    if (!running) return;
+    needTap = false;
+    if (mixing) {
+      const AC = window.AudioContext || window.webkitAudioContext, old = ctx;
+      if (node) { try { node.stop(); } catch (e) {} node.disconnect(); node = null; }
+      try { ctx = new AC({ sampleRate: 8000 }); } catch (e) { ctx = new AC(); }
+      try { old.close(); } catch (e) {}
+      if (ctx.resume) ctx.resume().catch(() => {});
+      startNode(wall());
+    } else {
+      try { audio.currentTime = wall(); } catch (e) {}
+      audio.play().catch(() => { needTap = true; });
+    }
+  }
+  const silent = () => mixing ? ctx.state !== 'running' : (audio.paused && !switching);
+
+  const clamp = (v, lo, hi, d) => { v = parseFloat(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  const fmt = s => { s = Math.max(0, Math.ceil(s - 0.001)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const mins = m => (+m.toFixed(2)) + ' min';
+
+  function read() {
+    const before = S.on + '/' + S.off;
+    S.bpm = Math.round(clamp(el.bpm.value, 60, 240, S.bpm));
+    S.on = clamp(el.on.value, 0.25, 60, S.on);
+    S.off = clamp(el.off.value, 0, 60, S.off);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    if (!running) { idle(); return; }
+    const restart = before !== S.on + '/' + S.off;
+    clearTimeout(rebuild);
+    rebuild = setTimeout(() => {
+      if (!running) return;
+      if (restart) startedAt = Date.now();
+      load(!restart).catch(() => stop());
+    }, 500);
+  }
+  function write() { el.bpm.value = S.bpm; el.on.value = S.on; el.off.value = S.off; el.mix.checked = !!S.mix; }
+
+  function build() {
+    const on = S.on * 60, off = S.off * 60, beat = 60 / S.bpm;
+    let total, nBeats;
+    if (off > 0) { total = on + off; nBeats = Math.ceil((on - 0.005) / beat); }
+    else { nBeats = Math.max(1, Math.round(on / beat)); total = nBeats * beat; }
+    const sr = 8000, n = Math.round(total * sr), wide = total <= 1200, bytes = wide ? 2 : 1;
+    const buf = new ArrayBuffer(44 + n * bytes), dv = new DataView(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); dv.setUint32(4, 36 + n * bytes, true); str(8, 'WAVEfmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * bytes, true);
+    dv.setUint16(32, bytes, true); dv.setUint16(34, bytes * 8, true);
+    str(36, 'data'); dv.setUint32(40, n * bytes, true);
+    const data = wide ? new Int16Array(buf, 44, n) : new Uint8Array(buf, 44, n);
+    if (!wide) data.fill(128);
+    function tone(t, freq, dur, gain) {
+      const s0 = Math.round(t * sr), len = Math.round(dur * sr), w = 2 * Math.PI * freq / sr;
+      for (let i = 0; i < len && s0 + i < n; i++) {
+        if (s0 + i < 0) continue;
+        const x = gain * Math.min(1, i / 12) * Math.exp(-5 * i / len) * Math.sin(w * i);
+        if (wide) data[s0 + i] = Math.max(-32767, Math.min(32767, data[s0 + i] + x * 32000));
+        else data[s0 + i] = Math.max(1, Math.min(255, data[s0 + i] + x * 125));
+      }
+    }
+    for (let i = 0; i < nBeats; i++) tone(i * beat, 1200, 0.06, 0.95);
+    if (off > 0) {
+      tone(0, 1760, 0.3, 0.4);
+      tone(on, 440, 0.45, 0.8);
+      if (off >= 4) for (let k = 3; k >= 1; k--) tone(total - k, 880, 0.12, 0.8);
+    }
+    return { buf: buf, data: data, wide: wide, sr: sr, total: total, on: off > 0 ? on : total };
+  }
+
+  function load(keepPos) {
+    const b = build(), pos = keepPos ? wall() : 0, old = url;
+    cycle = b.total; onLen = b.on;
+    if (mixing) {
+      const n = b.data.length, ab = ctx.createBuffer(1, n, b.sr), ch = ab.getChannelData(0);
+      if (b.wide) for (let i = 0; i < n; i++) ch[i] = b.data[i] / 32768;
+      else for (let i = 0; i < n; i++) ch[i] = (b.data[i] - 128) / 128;
+      mixBuf = ab;
+      startNode(pos);
+      return ctx.resume ? ctx.resume() : Promise.resolve();
+    }
+    switching = true;
+    url = URL.createObjectURL(new Blob([b.buf], { type: 'audio/wav' }));
+    audio.src = url;
+    if (pos > 0) audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = Math.min(pos, cycle - 0.2); } catch (e) {} }, { once: true });
+    if (old) URL.revokeObjectURL(old);
+    return audio.play();
+  }
+  audio.addEventListener('playing', () => { switching = false; });
+  
+
+  function frame() {
+    if (!running) return;
+    const pos = wall();
+    const elapsed = (Date.now() - startedAt) / 1000;
+    const continuous = S.off <= 0;
+    const phase = pos < onLen ? 'on' : 'off';
+    const beat = 60 / S.bpm;
+    el.beat.classList.toggle('hit', phase === 'on' && pos % beat < 0.09);
+    el.status.dataset.phase = phase;
+    el.phase.textContent = phase === 'on' ? 'Run' : 'Rest';
+    if (continuous) {
+      el.clock.textContent = fmt(Math.floor(elapsed));
+      el.fill.style.width = '100%';
+      el.round.textContent = S.bpm + ' spm';
+      el.total.textContent = '';
+    } else {
+      const from = phase === 'on' ? 0 : onLen, to = phase === 'on' ? onLen : cycle;
+      el.clock.textContent = fmt(to - pos);
+      el.fill.style.width = Math.min(100, 100 * (pos - from) / (to - from)) + '%';
+      el.round.textContent = 'Round ' + (Math.floor(elapsed / cycle) + 1) + ' · ' + S.bpm + ' spm';
+      el.total.textContent = 'Total ' + fmt(Math.floor(elapsed));
+    }
+    if (elapsed > 1 && (needTap || silent())) el.round.textContent = 'No sound? Tap anywhere to bring it back.';
+    raf = requestAnimationFrame(frame);
+  }
+
+  function idle() {
+    el.status.dataset.phase = 'idle';
+    el.phase.textContent = 'Ready';
+    el.clock.textContent = fmt(S.on * 60);
+    el.fill.style.width = '0';
+    el.round.textContent = S.bpm + ' spm, ' + mins(S.on) + ' on, ' + (S.off > 0 ? mins(S.off) + ' off' : 'no breaks');
+    el.total.textContent = '';
+  }
+
+  async function lockScreenOn() {
+    try { if (navigator.wakeLock && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+
+  function start() {
+    read(); write();
+    mixing = !!S.mix;
+    try { navigator.audioSession.type = mixing ? 'ambient' : 'playback'; } catch (e) {}
+    if (mixing) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!ctx) { try { ctx = new AC({ sampleRate: 8000 }); } catch (e) { ctx = new AC(); } }
+    }
+    running = true;
+    startedAt = Date.now();
+    el.go.textContent = 'Stop'; el.go.dataset.running = 'true';
+    load(false).then(() => {
+      startedAt = Date.now();
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: S.bpm + ' spm', artist: 'Run interval metronome' });
+        navigator.mediaSession.setActionHandler('pause', stop);
+        navigator.mediaSession.setActionHandler('play', ensureSound);
+      } catch (e) {}
+    }).catch(() => { stop(); el.round.textContent = 'The sound could not start. Press Start again.'; });
+    raf = requestAnimationFrame(frame);
+    lockScreenOn();
+  }
+
+  function stop() {
+    running = false; needTap = false;
+    clearTimeout(rebuild); cancelAnimationFrame(raf);
+    audio.pause();
+    if (node) { try { node.stop(); } catch (e) {} node.disconnect(); node = null; }
+    if (ctx && ctx.suspend) ctx.suspend().catch(() => {});
+    try { if (wake) wake.release(); } catch (e) {}
+    wake = null;
+    el.go.textContent = 'Start'; el.go.dataset.running = 'false';
+    el.beat.classList.remove('hit');
+    idle();
+  }
+
+  el.go.addEventListener('click', () => running ? stop() : start());
+  $('up').addEventListener('click', () => { el.bpm.value = Math.min(240, (parseInt(el.bpm.value, 10) || S.bpm) + 1); read(); });
+  $('down').addEventListener('click', () => { el.bpm.value = Math.max(60, (parseInt(el.bpm.value, 10) || S.bpm) - 1); read(); });
+  for (const k of ['bpm', 'on', 'off']) {
+    el[k].addEventListener('input', read);
+    el[k].addEventListener('change', () => { read(); write(); });
+  }
+  el.mix.addEventListener('change', () => {
+    S.mix = el.mix.checked;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    if (running) stop();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!running || document.hidden) return;
+    lockScreenOn();
+    needTap = mixing || audio.paused;
+    ensureSound();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  });
+  window.addEventListener('pageshow', ensureSound);
+  window.addEventListener('focus', ensureSound);
+  for (const type of ['click', 'touchend']) document.addEventListener(type, e => {
+    if (running && (needTap || silent()) && !el.go.contains(e.target)) revive();
+  }, true);
+
+  function boot(saved) {
+    let d = saved && saved.bpm ? saved : null;
+    if (!d) { try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} }
+    if (d) {
+      S.bpm = Math.round(clamp(d.bpm, 60, 240, 163)); S.on = clamp(d.on, 0.25, 60, 1); S.off = clamp(d.off, 0, 60, 3); S.mix = !!d.mix;
+    }
+    write(); idle();
+  }
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => S);
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>
