@@ -474,7 +474,18 @@ input[type="range"] { width: 100%; accent-color: var(--ink); margin: 0; }
   el.mix.addEventListener('change', () => {
     S.mix = el.mix.checked;
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-    if (running) stop();
+    if (!running) return;
+    // Switch the sound over without losing the place in the round.
+    audio.pause();
+    if (node) { try { node.stop(); } catch (e) {} node.disconnect(); node = null; }
+    mixing = S.mix; needTap = false;
+    try { navigator.audioSession.type = mixing ? 'ambient' : 'playback'; } catch (e) {}
+    if (mixing) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (ctx) { try { ctx.close(); } catch (e) {} }
+      try { ctx = new AC({ sampleRate: 8000 }); } catch (e) { ctx = new AC(); }
+    } else if (ctx && ctx.suspend) ctx.suspend().catch(() => {});
+    load(true).catch(() => { needTap = true; });
   });
   document.addEventListener('visibilitychange', () => {
     if (!running || document.hidden) return;
@@ -486,7 +497,7 @@ input[type="range"] { width: 100%; accent-color: var(--ink); margin: 0; }
   window.addEventListener('pageshow', ensureSound);
   window.addEventListener('focus', ensureSound);
   for (const type of ['click', 'touchend']) document.addEventListener(type, e => {
-    if (running && (needTap || silent()) && !el.go.contains(e.target)) revive();
+    if (running && (needTap || silent()) && !el.go.contains(e.target) && !el.mix.parentNode.contains(e.target)) revive();
   }, true);
 
   function boot(saved) {
