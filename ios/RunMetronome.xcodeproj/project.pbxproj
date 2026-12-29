@@ -11,6 +11,7 @@
 		36C4F0795C025DE1A5FAEA09 /* RunMetronomeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D49D1032150D3B90321362 /* RunMetronomeApp.swift */; };
 		B7D8B53854494E9B00EF3039 /* MetronomeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3213FB56576E7C60FF9FCD58 /* MetronomeEngine.swift */; };
 		D94FD69CA692E749B0663A38 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C581777163C2C99BB0F2FBF7 /* Foundation.framework */; };
+		A55E7CA7000000000000B11D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A55E7CA7000000000000F11E /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,6 +21,7 @@
 		C8D49D1032150D3B90321362 /* RunMetronomeApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RunMetronomeApp.swift; sourceTree = "<group>"; };
 		D80ADA52554611EEBADC68F6 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E2219A7151AF94AD1D916028 /* RunMetronome.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunMetronome.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A55E7CA7000000000000F11E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -73,6 +75,7 @@
 				C8D49D1032150D3B90321362 /* RunMetronomeApp.swift */,
 				D80ADA52554611EEBADC68F6 /* ContentView.swift */,
 				3213FB56576E7C60FF9FCD58 /* MetronomeEngine.swift */,
+				A55E7CA7000000000000F11E /* Assets.xcassets */,
 				3F33B115F47E4C1EB9D5C686 /* Info.plist */,
 			);
 			path = RunMetronome;
@@ -136,6 +139,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A55E7CA7000000000000B11D /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -220,6 +224,7 @@
 		6BF26FB05FBE9B35C448C966 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -298,6 +303,7 @@
 		EAA93A135335697B37BE8E30 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
