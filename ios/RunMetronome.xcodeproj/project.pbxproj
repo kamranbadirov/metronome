@@ -12,6 +12,8 @@
 		B7D8B53854494E9B00EF3039 /* MetronomeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3213FB56576E7C60FF9FCD58 /* MetronomeEngine.swift */; };
 		D94FD69CA692E749B0663A38 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C581777163C2C99BB0F2FBF7 /* Foundation.framework */; };
 		A55E7CA7000000000000B11D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A55E7CA7000000000000F11E /* Assets.xcassets */; };
+		A55E7CA7000000000000B12D /* FeetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55E7CA7000000000000F12E /* FeetView.swift */; };
+		A55E7CA7000000000000B13D /* foot.mesh in Resources */ = {isa = PBXBuildFile; fileRef = A55E7CA7000000000000F13E /* foot.mesh */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +24,8 @@
 		D80ADA52554611EEBADC68F6 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E2219A7151AF94AD1D916028 /* RunMetronome.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunMetronome.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A55E7CA7000000000000F11E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A55E7CA7000000000000F12E /* FeetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeetView.swift; sourceTree = "<group>"; };
+		A55E7CA7000000000000F13E /* foot.mesh */ = {isa = PBXFileReference; lastKnownFileType = file; path = foot.mesh; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -76,6 +80,8 @@
 				D80ADA52554611EEBADC68F6 /* ContentView.swift */,
 				3213FB56576E7C60FF9FCD58 /* MetronomeEngine.swift */,
 				A55E7CA7000000000000F11E /* Assets.xcassets */,
+				A55E7CA7000000000000F12E /* FeetView.swift */,
+				A55E7CA7000000000000F13E /* foot.mesh */,
 				3F33B115F47E4C1EB9D5C686 /* Info.plist */,
 			);
 			path = RunMetronome;
@@ -140,6 +146,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A55E7CA7000000000000B11D /* Assets.xcassets in Resources */,
+				A55E7CA7000000000000B13D /* foot.mesh in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -153,6 +160,7 @@
 				36C4F0795C025DE1A5FAEA09 /* RunMetronomeApp.swift in Sources */,
 				1C1B5F5C43C8D9FA4ACF118A /* ContentView.swift in Sources */,
 				B7D8B53854494E9B00EF3039 /* MetronomeEngine.swift in Sources */,
+				A55E7CA7000000000000B12D /* FeetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

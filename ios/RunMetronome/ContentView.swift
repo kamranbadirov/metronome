@@ -5,6 +5,7 @@ struct ContentView: View {
     @AppStorage("cadence") private var cadence = 163
     @AppStorage("onMinutes") private var onMinutes = 1.0
     @AppStorage("offMinutes") private var offMinutes = 3.0
+    @AppStorage("showFeet") private var showFeet = true
     @FocusState private var editing: Bool
 
     private let runColor = Color(red: 0.91, green: 0.25, blue: 0.17)
@@ -23,15 +24,12 @@ struct ContentView: View {
                     TimelineView(.periodic(from: .now, by: 0.1)) { context in
                         statusCard(now: context.date)
                     }
+                    if showFeet { feetCard }
                     startButton
                     settingsCard
                     if let message = engine.errorMessage {
                         Text(message).font(.footnote).foregroundStyle(runColor)
                     }
-                    Text("The beat plays during each on interval and stops for each off interval. Three beeps count you back in. It keeps going with the screen locked and plays on top of your music.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(16)
             }
@@ -116,6 +114,17 @@ struct ContentView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
+    private var feetCard: some View {
+        FeetView(pace: .init(startDate: engine.isRunning ? engine.startDate : nil,
+                             cadence: settings.cadence,
+                             onSeconds: engine.onSeconds,
+                             cycleSeconds: engine.cycleSeconds))
+            .frame(height: 190)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .accessibilityHidden(true)
+    }
+
     // MARK: - Controls
 
     private var startButton: some View {
@@ -167,6 +176,8 @@ struct ContentView: View {
                         .modifier(NumberField(size: 32))
                 }
             }
+            Toggle("Striding feet", isOn: $showFeet)
+                .tint(runColor)
         }
         .padding(18)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
