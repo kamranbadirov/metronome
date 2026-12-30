@@ -72,14 +72,14 @@ final class FeetScene: NSObject, UIGestureRecognizerDelegate {
     private static let groundPerBeat: Float = 2.5
     private static let standing = Pose(x: 0.9, y: 0, pitch: 0, toeBend: 0)
     private static let stride: [(time: Float, pose: Pose)] = [
-        (0.00, Pose(x: 1.25, y: 0.00, pitch: -20, toeBend: 12)),
+        (0.00, Pose(x: 1.25, y: 0.00, pitch: -5, toeBend: 4)),
         (0.08, Pose(x: 0.85, y: 0.00, pitch: 0, toeBend: 0)),
         (0.20, Pose(x: 0.25, y: 0.00, pitch: 6, toeBend: 6)),
         (0.33, Pose(x: -0.40, y: 0.00, pitch: 44, toeBend: 42)),
         (0.44, Pose(x: -0.80, y: 0.30, pitch: 66, toeBend: 22)),
         (0.58, Pose(x: -0.35, y: 0.55, pitch: 58, toeBend: 4)),
         (0.74, Pose(x: 0.65, y: 0.42, pitch: 16, toeBend: 0)),
-        (0.89, Pose(x: 1.35, y: 0.16, pitch: -16, toeBend: 10)),
+        (0.89, Pose(x: 1.35, y: 0.16, pitch: -5, toeBend: 5)),
     ]
 
     private var link: CADisplayLink?
