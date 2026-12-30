@@ -5,6 +5,7 @@ struct ContentView: View {
     @AppStorage("cadence") private var cadence = 163
     @AppStorage("onMinutes") private var onMinutes = 1.0
     @AppStorage("offMinutes") private var offMinutes = 3.0
+    @AppStorage("soundOn") private var soundOn = true
     @AppStorage("showFeet") private var showFeet = true
     @FocusState private var editing: Bool
 
@@ -43,6 +44,8 @@ struct ContentView: View {
                 }
             }
         }
+        .onAppear { engine.isSoundOn = soundOn }
+        .onChange(of: soundOn) { engine.isSoundOn = $0 }
         .onChange(of: settings) { new in
             if engine.isRunning { engine.update(new) }
         }
@@ -176,6 +179,8 @@ struct ContentView: View {
                         .modifier(NumberField(size: 32))
                 }
             }
+            Toggle("Sound", isOn: $soundOn)
+                .tint(runColor)
             Toggle("Striding feet", isOn: $showFeet)
                 .tint(runColor)
         }
