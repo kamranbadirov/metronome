@@ -25,8 +25,11 @@ struct FeetView: UIViewRepresentable {
         let view = SCNView()
         view.backgroundColor = .clear
         view.antialiasingMode = .multisampling4X
-        view.isUserInteractionEnabled = false
         view.scene = context.coordinator.scene
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(FeetScene.drag))
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(FeetScene.toggleTurning)))
         context.coordinator.begin()
         return view
     }
@@ -40,7 +43,7 @@ struct FeetView: UIViewRepresentable {
     }
 }
 
-final class FeetScene: NSObject {
+final class FeetScene: NSObject, UIGestureRecognizerDelegate {
     let scene = SCNScene()
     var pace: FeetView.Pace? {
         didSet { if pace != oldValue { link?.isPaused = false } }
@@ -50,34 +53,40 @@ final class FeetScene: NSObject {
         var x: Float
         var y: Float
         var pitch: Float
+        var toeBend: Float
     }
 
     private struct Foot {
         let side: Float
         let node: SCNNode
+        let skin: SCNMaterial
         let shadow: SCNNode
         let ring: SCNNode
     }
 
-    private static let ballOfFoot: Float = 0.75
-    private static let toeLength: Float = 0.55
-    private static let halfGap: Float = 0.62
-    private static let dashSpacing: Float = 1.5
+    private static let ballOfFoot: Float = 0.78
+    private static let heelToBall: Float = 1.42
+    private static let halfGap: Float = 0.64
+    private static let tile: Float = 1.25
+    private static let secondsPerTurn: Float = 24
     private static let groundPerBeat: Float = 2.5
-    private static let standing = Pose(x: 0.9, y: 0, pitch: 0)
+    private static let standing = Pose(x: 0.9, y: 0, pitch: 0, toeBend: 0)
     private static let stride: [(time: Float, pose: Pose)] = [
-        (0.00, Pose(x: 1.20, y: 0.00, pitch: 0)),
-        (0.18, Pose(x: 0.30, y: 0.00, pitch: 5)),
-        (0.33, Pose(x: -0.45, y: 0.00, pitch: 42)),
-        (0.46, Pose(x: -0.95, y: 0.40, pitch: 74)),
-        (0.60, Pose(x: -0.35, y: 0.62, pitch: 66)),
-        (0.75, Pose(x: 0.70, y: 0.55, pitch: 28)),
-        (0.89, Pose(x: 1.40, y: 0.24, pitch: 2)),
+        (0.00, Pose(x: 1.25, y: 0.00, pitch: -5, toeBend: 4)),
+        (0.08, Pose(x: 0.85, y: 0.00, pitch: 0, toeBend: 0)),
+        (0.20, Pose(x: 0.25, y: 0.00, pitch: 6, toeBend: 6)),
+        (0.33, Pose(x: -0.40, y: 0.00, pitch: 44, toeBend: 42)),
+        (0.44, Pose(x: -0.80, y: 0.30, pitch: 66, toeBend: 22)),
+        (0.58, Pose(x: -0.35, y: 0.55, pitch: 58, toeBend: 4)),
+        (0.74, Pose(x: 0.65, y: 0.42, pitch: 16, toeBend: 0)),
+        (0.89, Pose(x: 1.35, y: 0.16, pitch: -5, toeBend: 5)),
     ]
 
     private var link: CADisplayLink?
     private var feet: [Foot] = []
-    private let dashes = SCNNode()
+    private let floor = SCNPlane(width: 24, height: 24)
+    private let orbit = SCNNode()
+    private var isTurning = true
     private var motion: Float = 0
     private var lastFrame: CFTimeInterval = 0
 
@@ -105,8 +114,30 @@ final class FeetScene: NSObject {
         lastFrame = link.timestamp
         let change = elapsed / 0.25
         motion = beats == nil ? max(0, motion - change) : min(1, motion + change)
+        if isTurning && pace?.startDate != nil { turn(by: elapsed / Self.secondsPerTurn * 2 * .pi) }
         show(beats: beats)
         if pace?.startDate == nil && motion == 0 { link.isPaused = true }
+    }
+
+    @objc func drag(_ pan: UIPanGestureRecognizer) {
+        guard let view = pan.view else { return }
+        isTurning = false
+        turn(by: -Float(pan.translation(in: view).x / view.bounds.width) * 1.2 * .pi)
+        pan.setTranslation(.zero, in: view)
+    }
+
+    @objc func toggleTurning() {
+        isTurning.toggle()
+    }
+
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard let pan = gesture as? UIPanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: pan.view)
+        return abs(velocity.x) > abs(velocity.y)
+    }
+
+    private func turn(by angle: Float) {
+        orbit.eulerAngles.y = (orbit.eulerAngles.y + angle).truncatingRemainder(dividingBy: 2 * .pi)
     }
 
     private func show(beats: Double?) {
@@ -114,13 +145,17 @@ final class FeetScene: NSObject {
             let offset = foot.side > 0 ? 0 : 0.5
             let phase = beats.map { Float(($0 / 2 + offset).truncatingRemainder(dividingBy: 1)) }
             let target = phase.map(Self.pose) ?? Self.standing
-            let x = Self.standing.x + (target.x - Self.standing.x) * motion
-            let pitch = target.pitch * motion * .pi / 180
-            let y = max(0, target.y) * motion + Self.toeLength * max(0, sin(pitch))
+            func eased(_ value: KeyPath<Pose, Float>) -> Float {
+                Self.standing[keyPath: value] + (target[keyPath: value] - Self.standing[keyPath: value]) * motion
+            }
+            let x = eased(\.x)
+            let pitch = eased(\.pitch) * .pi / 180
+            let y = max(0, eased(\.y)) + Self.heelToBall * max(0, sin(-pitch))
             foot.node.position = SCNVector3(x, y, foot.side * Self.halfGap)
             foot.node.eulerAngles.z = -pitch
+            foot.skin.setValue(max(0, eased(\.toeBend)) * .pi / 180, forKey: "toeBend")
             foot.shadow.position.x = x - 0.5 * cos(pitch)
-            foot.shadow.opacity = CGFloat(0.28 / (1 + 2.5 * y))
+            foot.shadow.opacity = CGFloat(0.55 / (1 + 2.2 * (y + max(0, sin(pitch)) * 0.5)))
 
             let sinceLanding = (phase ?? 1) / 0.35
             foot.ring.isHidden = sinceLanding >= 1
@@ -129,8 +164,8 @@ final class FeetScene: NSObject {
             foot.ring.scale = SCNVector3(0.8 + 0.5 * sinceLanding, 1, 0.8 + 0.5 * sinceLanding)
         }
         if let beats {
-            let travel = Float((beats * Double(Self.groundPerBeat)).truncatingRemainder(dividingBy: Double(Self.dashSpacing)))
-            dashes.position.x = -travel
+            let travel = Float((beats * Double(Self.groundPerBeat)).truncatingRemainder(dividingBy: Double(Self.tile)))
+            floor.firstMaterial?.setValue(travel, forKey: "travel")
         }
     }
 
@@ -151,89 +186,168 @@ final class FeetScene: NSObject {
             let t2 = t * t, t3 = t2 * t
             return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * p2 + (t3 - t2) * m2
         }
-        return Pose(x: blend(\.x), y: blend(\.y), pitch: max(0, blend(\.pitch)))
+        return Pose(x: blend(\.x), y: blend(\.y), pitch: blend(\.pitch), toeBend: blend(\.toeBend))
     }
 
     private func buildScene() {
-        let coral = UIColor(red: 0.96, green: 0.42, blue: 0.31, alpha: 1)
+        let coral = UIColor(red: 0.91, green: 0.25, blue: 0.17, alpha: 1)
         for side in [Float(1), -1] {
-            let body = SCNNode(geometry: Self.footGeometry(mirrored: side < 0))
-            body.geometry?.firstMaterial = Self.material(coral, lit: true)
+            let body = SCNNode(geometry: Self.footGeometry())
+            let skin = Self.material(.white, lit: true)
+            skin.shaderModifiers = [.geometry: Self.toeBendShader, .surface: Self.meshLineShader]
+            body.geometry?.firstMaterial = skin
             body.position.x = -Self.ballOfFoot
+            body.scale.z = side
             let node = SCNNode()
             node.addChildNode(body)
 
-            let shadow = Self.disc(radius: 1, color: .black)
-            shadow.scale = SCNVector3(1.15, 1, 0.5)
+            let shadow = SCNNode(geometry: SCNPlane(width: 3.4, height: 1.7))
+            shadow.geometry?.firstMaterial = Self.material(.black, lit: false)
+            shadow.geometry?.firstMaterial?.diffuse.contents = Self.softShadow()
+            shadow.eulerAngles.x = -.pi / 2
             shadow.position = SCNVector3(0, 0.01, side * Self.halfGap)
+            shadow.renderingOrder = 1
 
             let ring = SCNNode(geometry: SCNTube(innerRadius: 1.25, outerRadius: 1.38, height: 0.01))
             ring.geometry?.firstMaterial = Self.material(coral, lit: false)
             ring.position = SCNVector3(0, 0.02, side * Self.halfGap)
 
             [node, shadow, ring].forEach(scene.rootNode.addChildNode)
-            feet.append(Foot(side: side, node: node, shadow: shadow, ring: ring))
+            feet.append(Foot(side: side, node: node, skin: skin, shadow: shadow, ring: ring))
         }
 
-        for index in -5...9 {
-            let dash = SCNNode(geometry: SCNBox(width: 0.7, height: 0.01, length: 0.07, chamferRadius: 0))
-            dash.geometry?.firstMaterial = Self.material(.systemGray2, lit: false)
-            dash.position.x = Float(index) * Self.dashSpacing
-            dashes.addChildNode(dash)
-        }
-        scene.rootNode.addChildNode(dashes)
+        floor.firstMaterial = Self.material(.systemGray, lit: false)
+        floor.firstMaterial?.shaderModifiers = [.surface: Self.floorShader]
+        floor.firstMaterial?.setValue(Float(0), forKey: "travel")
+        let ground = SCNNode(geometry: floor)
+        ground.eulerAngles.x = -.pi / 2
+        scene.rootNode.addChildNode(ground)
 
         let sun = SCNNode()
         sun.light = SCNLight()
         sun.light?.type = .directional
-        sun.light?.intensity = 850
-        sun.eulerAngles = SCNVector3(-0.9, 0.2, 0)
+        sun.light?.intensity = 950
+        sun.eulerAngles = SCNVector3(-0.95, 0.5, 0)
         let ambient = SCNNode()
         ambient.light = SCNLight()
         ambient.light?.type = .ambient
-        ambient.light?.intensity = 520
+        ambient.light?.intensity = 620
+        ambient.light?.color = UIColor(red: 1, green: 0.95, blue: 0.92, alpha: 1)
+        let rim = SCNNode()
+        rim.light = SCNLight()
+        rim.light?.type = .directional
+        rim.light?.intensity = 260
+        rim.eulerAngles = SCNVector3(-0.4, -2.2, 0)
         let camera = SCNNode()
         camera.camera = SCNCamera()
-        camera.camera?.fieldOfView = 30
-        camera.position = SCNVector3(-2.3, 3.7, 7.4)
-        camera.look(at: SCNVector3(0.2, 0.85, 0))
-        [sun, ambient, camera].forEach(scene.rootNode.addChildNode)
+        camera.camera?.fieldOfView = 26
+        camera.position = SCNVector3(-2.5, 3.7, 7.4)
+        camera.look(at: SCNVector3(0, 0.95, 0))
+        [sun, ambient, rim, camera].forEach(orbit.addChildNode)
+        orbit.position.x = 0.2
+        scene.rootNode.addChildNode(orbit)
     }
 
     private static func material(_ color: UIColor, lit: Bool) -> SCNMaterial {
         let material = SCNMaterial()
         material.diffuse.contents = color
         material.lightingModel = lit ? .physicallyBased : .constant
-        material.roughness.contents = 0.55
+        material.roughness.contents = 0.5
+        material.writesToDepthBuffer = lit
         return material
     }
 
-    private static func disc(radius: CGFloat, color: UIColor) -> SCNNode {
-        let node = SCNNode(geometry: SCNCylinder(radius: radius, height: 0.002))
-        node.geometry?.firstMaterial = material(color, lit: false)
-        return node
+    private static func softShadow() -> UIImage {
+        let size = CGSize(width: 256, height: 128)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let colors = [UIColor.black.cgColor, UIColor(white: 0, alpha: 0.45).cgColor, UIColor.clear.cgColor] as CFArray
+            guard let gradient = CGGradient(colorsSpace: nil, colors: colors, locations: [0, 0.4, 1]) else { return }
+            context.cgContext.scaleBy(x: 2, y: 1)
+            context.cgContext.drawRadialGradient(gradient, startCenter: CGPoint(x: 64, y: 64), startRadius: 0,
+                                                 endCenter: CGPoint(x: 64, y: 64), endRadius: 64, options: [])
+        }
     }
 
-    private static func footGeometry(mirrored: Bool) -> SCNGeometry? {
+    private static let toeBendShader = """
+    #pragma arguments
+    float toeBend;
+    #pragma varyings
+    float3 modelPoint;
+    #pragma body
+    out.modelPoint = _geometry.position.xyz;
+    float2 joint = float2(0.78, 0.10);
+    float angle = toeBend * smoothstep(joint.x - 0.14, joint.x + 0.14, _geometry.position.x);
+    float2x2 turn = float2x2(float2(cos(angle), sin(angle)), float2(-sin(angle), cos(angle)));
+    _geometry.position.xy = joint + turn * (_geometry.position.xy - joint);
+    _geometry.normal.xy = turn * _geometry.normal.xy;
+    """
+
+    private static let meshLineShader = """
+    #pragma varyings
+    float3 modelPoint;
+    #pragma body
+    float3 p = in.modelPoint;
+    float2 bend = float2(0.15, 1.0);
+    float2 fromBend = p.xy - bend;
+    float along;
+    float depth;
+    float middle;
+    if (p.y > bend.y) {
+        along = -fromBend.y;
+        depth = -fromBend.x;
+        middle = 0.54;
+    } else if (p.x > bend.x) {
+        along = 1.41 + fromBend.x;
+        depth = -fromBend.y;
+        middle = 0.78;
+    } else {
+        float turn = atan2(-fromBend.y, -fromBend.x);
+        along = 0.9 * turn;
+        depth = length(fromBend);
+        middle = mix(0.54, 0.78, turn / 1.5708);
+    }
+    float around = atan2(p.z, depth - middle);
+    float opposite = atan2(-p.z, middle - depth);
+    float ring = along / 0.21;
+    float spoke = around * 8.0 / 3.14159;
+    float ringWidth = fwidth(ring);
+    float spokeWidth = min(fwidth(around), fwidth(opposite)) * 8.0 / 3.14159;
+    float ringLine = 1.0 - smoothstep(0.4, 1.3, abs(fract(ring + 0.5) - 0.5) / max(ringWidth, 1e-4));
+    float spokeLine = 1.0 - smoothstep(0.4, 1.3, abs(fract(spoke + 0.5) - 0.5) / max(spokeWidth, 1e-4));
+    float line = max(ringLine, spokeLine) * step(p.y, 1.38);
+    _surface.diffuse.rgb = mix(_surface.diffuse.rgb, float3(0.36, 0.13, 0.07), 0.34 * line);
+    """
+
+    private static let floorShader = """
+    #pragma arguments
+    float travel;
+    #pragma transparent
+    #pragma body
+    float2 spot = (_surface.diffuseTexcoord - 0.5) * 24.0;
+    float2 cell = float2(spot.x + travel, spot.y) / 1.25;
+    float2 gap = abs(fract(cell + 0.5) - 0.5) / fwidth(cell);
+    float tiles = 1.0 - smoothstep(0.3, 1.4, min(gap.x, gap.y));
+    float centre = 1.0 - smoothstep(1.2, 2.4, abs(spot.y) / fwidth(spot.y));
+    float fade = 1.0 - smoothstep(3.0, 9.0, length(spot));
+    float strength = max(tiles * 0.45, centre * 0.9) * fade;
+    _surface.diffuse = float4(_surface.diffuse.rgb * strength, strength);
+    """
+
+    private static func footGeometry() -> SCNGeometry? {
         guard let url = Bundle.main.url(forResource: "foot", withExtension: "mesh"),
               let data = try? Data(contentsOf: url) else { return nil }
-        return data.withUnsafeBytes { bytes in
-            let points = Int(bytes.loadUnaligned(fromByteOffset: 0, as: UInt32.self))
-            let triangles = Int(bytes.loadUnaligned(fromByteOffset: 4, as: UInt32.self))
-            func vectors(from start: Int) -> [SCNVector3] {
-                (0..<points).map { point in
-                    let value = { bytes.loadUnaligned(fromByteOffset: start + (point * 3 + $0) * 4, as: Float.self) }
-                    return SCNVector3(value(0), value(1), mirrored ? -value(2) : value(2))
-                }
-            }
-            var indices = (0..<triangles * 3).map {
-                bytes.loadUnaligned(fromByteOffset: 8 + points * 24 + $0 * 2, as: UInt16.self)
-            }
-            if mirrored { indices.reverse() }
-            return SCNGeometry(
-                sources: [SCNGeometrySource(vertices: vectors(from: 8)),
-                          SCNGeometrySource(normals: vectors(from: 8 + points * 12))],
-                elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
+        let (points, triangles) = data.withUnsafeBytes {
+            (Int($0.load(as: UInt32.self)), Int($0.load(fromByteOffset: 4, as: UInt32.self)))
         }
+        let normals = 8 + points * 12
+        let colors = normals + points * 12
+        let indices = colors + points * 12
+        func source(_ semantic: SCNGeometrySource.Semantic, at offset: Int) -> SCNGeometrySource {
+            SCNGeometrySource(data: data, semantic: semantic, vectorCount: points, usesFloatComponents: true,
+                              componentsPerVector: 3, bytesPerComponent: 4, dataOffset: offset, dataStride: 12)
+        }
+        let element = SCNGeometryElement(data: data.subdata(in: indices..<data.count), primitiveType: .triangles,
+                                         primitiveCount: triangles, bytesPerIndex: 2)
+        return SCNGeometry(sources: [source(.vertex, at: 8), source(.normal, at: normals), source(.color, at: colors)], elements: [element])
     }
 }

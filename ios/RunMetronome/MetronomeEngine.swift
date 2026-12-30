@@ -23,6 +23,9 @@ final class MetronomeEngine: ObservableObject {
     @Published private(set) var onSeconds: Double = 60
     @Published private(set) var isContinuous = false
     @Published var errorMessage: String?
+    var isSoundOn = true {
+        didSet { engine.mainMixerNode.outputVolume = isSoundOn ? 1 : 0 }
+    }
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
