@@ -25,8 +25,11 @@ struct FeetView: UIViewRepresentable {
         let view = SCNView()
         view.backgroundColor = .clear
         view.antialiasingMode = .multisampling4X
-        view.isUserInteractionEnabled = false
         view.scene = context.coordinator.scene
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(FeetScene.drag))
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(FeetScene.toggleTurning)))
         context.coordinator.begin()
         return view
     }
@@ -40,7 +43,7 @@ struct FeetView: UIViewRepresentable {
     }
 }
 
-final class FeetScene: NSObject {
+final class FeetScene: NSObject, UIGestureRecognizerDelegate {
     let scene = SCNScene()
     var pace: FeetView.Pace? {
         didSet { if pace != oldValue { link?.isPaused = false } }
@@ -65,6 +68,7 @@ final class FeetScene: NSObject {
     private static let heelToBall: Float = 1.42
     private static let halfGap: Float = 0.64
     private static let tile: Float = 1.25
+    private static let secondsPerTurn: Float = 24
     private static let groundPerBeat: Float = 2.5
     private static let standing = Pose(x: 0.9, y: 0, pitch: 0, toeBend: 0)
     private static let stride: [(time: Float, pose: Pose)] = [
@@ -81,6 +85,8 @@ final class FeetScene: NSObject {
     private var link: CADisplayLink?
     private var feet: [Foot] = []
     private let floor = SCNPlane(width: 24, height: 24)
+    private let orbit = SCNNode()
+    private var isTurning = true
     private var motion: Float = 0
     private var lastFrame: CFTimeInterval = 0
 
@@ -108,8 +114,30 @@ final class FeetScene: NSObject {
         lastFrame = link.timestamp
         let change = elapsed / 0.25
         motion = beats == nil ? max(0, motion - change) : min(1, motion + change)
+        if isTurning && pace?.startDate != nil { turn(by: elapsed / Self.secondsPerTurn * 2 * .pi) }
         show(beats: beats)
         if pace?.startDate == nil && motion == 0 { link.isPaused = true }
+    }
+
+    @objc func drag(_ pan: UIPanGestureRecognizer) {
+        guard let view = pan.view else { return }
+        isTurning = false
+        turn(by: -Float(pan.translation(in: view).x / view.bounds.width) * 1.2 * .pi)
+        pan.setTranslation(.zero, in: view)
+    }
+
+    @objc func toggleTurning() {
+        isTurning.toggle()
+    }
+
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard let pan = gesture as? UIPanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: pan.view)
+        return abs(velocity.x) > abs(velocity.y)
+    }
+
+    private func turn(by angle: Float) {
+        orbit.eulerAngles.y = (orbit.eulerAngles.y + angle).truncatingRemainder(dividingBy: 2 * .pi)
     }
 
     private func show(beats: Double?) {
@@ -213,9 +241,11 @@ final class FeetScene: NSObject {
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.fieldOfView = 26
-        camera.position = SCNVector3(-2.3, 3.7, 7.4)
-        camera.look(at: SCNVector3(0.2, 0.95, 0))
-        [sun, ambient, rim, camera].forEach(scene.rootNode.addChildNode)
+        camera.position = SCNVector3(-2.5, 3.7, 7.4)
+        camera.look(at: SCNVector3(0, 0.95, 0))
+        [sun, ambient, rim, camera].forEach(orbit.addChildNode)
+        orbit.position.x = 0.2
+        scene.rootNode.addChildNode(orbit)
     }
 
     private static func material(_ color: UIColor, lit: Bool) -> SCNMaterial {
